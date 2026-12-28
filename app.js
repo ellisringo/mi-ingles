@@ -6,7 +6,7 @@ const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").re
 /* progreso, guardado solo en este aparato */
 let prog={};try{prog=JSON.parse(localStorage.getItem("mi-ingles")||"{}")}catch(e){}
 const save=()=>{try{localStorage.setItem("mi-ingles",JSON.stringify(prog))}catch(e){}};
-const mark=(w,ok)=>{prog[w.id]=ok?"ok":"no";save()};
+const mark=(w,ok)=>{prog[w.id]=ok?"ok":"no";if(ok)delete miss[w.id];else miss[w.id]=2;save();saveH()};
 /* voz */
 let voice=null;const synth=window.speechSynthesis;
 function pickVoice(){if(!synth)return;const v=synth.getVoices().filter(v=>/^en[-_]US/i.test(v.lang));
@@ -29,21 +29,27 @@ const bigCarta=(w,i,label)=>carta(w,i,label,"","big").replace("<button","<div").
 const done=p=>p.words.filter(w=>prog[w.id]==="ok").length;
 
 function home(){
- const bad=all().concat(mine).filter(w=>prog[w.id]==="no").length;
- app.innerHTML=`<h1>¿Qué quiere aprender hoy?</h1><p>Toque una carta para empezar.</p>
+ const bad=pending().length,last=hist[hist.length-1];
+ app.innerHTML=`<h1>¿Qué quiere aprender hoy?</h1>
+ <div class="modes top">
+ <button class="mode hot" data-go="repasar"><b>Repasar otra vez</b><span>${bad?`${bad} ${bad===1?"pendiente":"pendientes"} de lo que falló`:"Vuelva a ver lo que ha fallado"}</span></button>
+ <button class="mode" data-go="examenes"><b>Exámenes</b><span>Fácil, medio y difícil</span></button>
+ <button class="mode" data-go="progreso"><b>Mi progreso</b><span>${last?`Último examen: ${pct(last)} de 100`:"Vea cómo van sus calificaciones"}</span></button>
+ <button class="mode" data-go="situaciones"><b>Situaciones</b><span>Qué decir en la calle, la tienda, el doctor y más</span></button></div>
+ <h2>Palabras</h2><p>Toque una carta para empezar.</p>
  <div class="deck">${DATA.packs.map((p,i)=>carta({id:p.id,img:p.words[p.cover||0].img},i+1,p.es,`${done(p)} de ${p.words.length} aprendidas`,done(p)===p.words.length?"done":"")).join("")}</div>
  <h2>También puede</h2><div class="modes">
  <button class="mode" data-go="fotos"><b>Mis fotos</b><span>${mine.length?mine.length+(mine.length===1?" foto guardada":" fotos guardadas"):"Ponga una foto suya y aprenda la palabra"}</span></button>
  <button class="mode" data-go="canciones"><b>Canciones</b><span>Escuche, lea y entienda la letra</span></button>
- <button class="mode" data-go="videos"><b>Videos</b><span>Clases cortas en YouTube</span></button>
- <button class="mode" data-go="p/repaso"><b>Repaso</b><span>${bad?`${bad} ${bad===1?"palabra":"palabras"} para practicar otra vez`:"Palabras mezcladas de todos los temas"}</span></button></div>
+ <button class="mode" data-go="videos"><b>Videos</b><span>Clases cortas en YouTube</span></button></div>
  <p class="foot"><a href="#/creditos">Créditos de las fotos</a></p>`;
  app.querySelectorAll(".carta").forEach(b=>b.onclick=()=>go("p/"+b.dataset.id))}
 
 const MODES=[["aprender","1. Aprender","Vea la foto y escuche la palabra"],["escoger","2. Escoger","Escuche y toque la foto correcta"],["ordenar","3. Ordenar letras","Ponga las letras en orden"],["escribir","4. Escribir","Vea la foto y escriba la palabra"]];
 function packView(id){const p=pack(id);if(!p||!p.words.length)return go(id==="fotos"?"fotos":"");
  app.innerHTML=`<h1>${esc(p.es)}</h1><p>En inglés: <b>${esc(p.en)}</b></p>
- <div class="modes">${MODES.map(m=>`<button class="mode" data-go="j/${id}/${m[0]}"><b>${m[1]}</b><span>${m[2]}</span></button>`).join("")}</div>
+ <h2>Practicar</h2><div class="modes">${MODES.map(m=>`<button class="mode" data-go="j/${id}/${m[0]}"><b>${m[1]}</b><span>${m[2]}</span></button>`).join("")}</div>
+ ${id==="fotos"||id==="repaso"?"":`<h2>Examen</h2><p>Escoja el nivel.</p>${levels(id)}`}
  <h2>Todas las palabras</h2><p>Toque una para escucharla.</p><div class="deck">${p.words.map((w,i)=>carta(w,i+1,w.en,esc(w.es),prog[w.id]==="ok"?"done":"")).join("")}</div>`;
  app.querySelectorAll(".carta").forEach((b,i)=>b.onclick=()=>say(p.words[i].en))}
 
@@ -149,8 +155,8 @@ function songs(k){if(k!=null){const s=DATA.songs[k];if(!s)return go("canciones")
 function credits(){app.innerHTML=`<h1>Créditos de las fotos</h1><p>Fotos de Wikimedia Commons, con licencia libre. Algunas se redujeron de tamaño y se ven recortadas.</p><ul class="cred">${DATA.credits.map(c=>`<li>${esc(c.w)}: <a href="${esc(c.u)}" target="_blank" rel="noopener">${esc(c.a)}</a>, ${esc(c.l)}</li>`).join("")}</ul>`}
 
 const go=h=>{const n="#/"+h;if(location.hash===n)route();else location.hash=n};
-const up={p:()=>"",j:a=>"p/"+a[1],videos:a=>a[1]?"videos":"",canciones:a=>a[1]?"canciones":""};
+const up={p:()=>"",j:a=>"p/"+a[1],videos:a=>a[1]?"videos":"",canciones:a=>a[1]?"canciones":"",s:()=>"situaciones",e:()=>"examenes",ex:a=>a[1]==="repaso"?"repasar":a[1]==="todo"?"examenes":(a[1].startsWith("s-")?"s/":"p/")+a[1],h:()=>"progreso"};
 function route(){if(synth)synth.cancel();const a=location.hash.replace(/^#\/?/,"").split("/");$("#back").hidden=!a[0];$("#back").onclick=()=>go(up[a[0]]?up[a[0]](a):"");window.scrollTo(0,0);
- switch(a[0]){case"p":return packView(a[1]);case"j":return MODES.some(m=>m[0]===a[2])?play(a[1],a[2]):go("p/"+a[1]);case"fotos":return photos();case"videos":return videos(a[1]);case"canciones":return songs(a[1]);case"creditos":return credits();default:return home()}}
+ switch(a[0]){case"situaciones":return sitsView();case"s":return sitView(a[1]);case"examenes":return examsView();case"e":return examTema(a[1]);case"ex":{const q=queue;queue=null;return exam(a[1],a[2],a[1]==="repaso"?q:null)}case"repasar":return reviewView();case"progreso":return progressView();case"h":return examDetail(hist.find(h=>h.t===+a[1]));case"p":return packView(a[1]);case"j":return MODES.some(m=>m[0]===a[2])?play(a[1],a[2]):go("p/"+a[1]);case"fotos":return photos();case"videos":return videos(a[1]);case"canciones":return songs(a[1]);case"creditos":return credits();default:return home()}}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)});
 addEventListener("hashchange",route);loadMine().then(route);
